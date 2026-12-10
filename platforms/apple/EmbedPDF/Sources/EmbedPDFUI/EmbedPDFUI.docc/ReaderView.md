@@ -23,12 +23,25 @@ shows under its field. A call made while an earlier open is still loading supers
 
 `PDFReaderModel(features:)` picks what the reader offers beyond showing and scrolling pages:
 `.search`, `.selection`, `.tools` and `.links`, which together are `.all`, the default, plus
-`.forms`, which isn't part of `.all`. Each feature installs only the plugins it needs.
+`.forms`, which isn't part of `.all`. Each feature installs only the plugins it needs:
+
+| Feature | Plugins | Session model |
+|---|---|---|
+| `.search` | search | `search` |
+| `.selection` | interaction, selection | `selection` |
+| `.tools` | interaction, annotation | `tools`, `overlay` |
+| `.links` | interaction, link | none: taps reach `onLinkActivation` |
+| `.forms` | interaction, form, signature | `form` |
+
+Every reader also installs the render and stage plugins. With `.tools`, the interaction plugin
+registers the `pointer`, `pan` and `zoom` tools and the annotation plugin registers its drawing
+and markup tools, such as `ink`, `highlight`, `square`, `freeText` and `note`. The annotation
+plugin is already there, so `configure:` doesn't need to add it.
 
 The `Session` in a ready phase holds the models for the open document: `reader`, and `search`,
-`selection`, `tools` and `form` when their feature is on, plus the `viewer`, the `document` and
-its `pages`. A session belongs to one document, so read it from `phase` each time rather than
-keeping one.
+`selection`, `tools`, `overlay` and `form` when their feature is on, plus the `viewer`, the
+`document` and its `pages`. A session belongs to one document, so read it from `phase` each time
+rather than keeping one.
 
 ## Touch
 
@@ -57,10 +70,29 @@ The view scrolls to each search hit the bar reports active. Each page shows the 
 to turn it off.
 
 The view places no tool picker, because which tools to offer is your app's choice. Give
-`Session.tools` to a ``ToolPicker`` where your layout wants one.
+`Session.tools` to a ``ToolPicker`` where your layout wants one:
 
-> Important: ``PDFReaderView`` runs the reader's and the search bar's `task()` and the form
-> layer's `start()`. Don't run them again.
+@Snippet(path: "EmbedPDF/Snippets/GettingStarted/AddAToolPicker")
+
+A tool the reader's plugins don't register, such as a form tool without `.forms`, shows a
+disabled button.
+
+With `.tools`, `session.overlay` is an `AnnotationOverlayModel`. The view runs its `start()` and
+lays an ``AnnotationOverlay`` over each page, above the form layer and below your page overlay. It
+draws a stroke or shape while you make it. After a commit it keeps drawing it until the page image
+shows the new render, so the mark never blinks out. In a ``StageReaderView`` of your own, lay
+`AnnotationOverlay(info:model:visiblePage:)` over each page with `session.overlay` and run its
+`start()` once yourself. A model you build yourself takes
+`revision: { reader.presentedRevision(for: $0) }`, the revision each page image shows, which
+`StageReaderView` records as each render lands.
+
+Each annotation change reads every page the overlay shows again, a commit on another page
+included. Selection handles and a live move, resize or rotate aren't drawn by the overlay: they
+show once the page re-renders. A form-field tool's preview draws without the field's tint or
+placeholder.
+
+> Important: ``PDFReaderView`` runs the reader's and the search bar's `task()`, and the form
+> layer's and the annotation overlay's `start()`. Don't run them again.
 
 ## Add plugins
 
@@ -77,18 +109,21 @@ viewer, as `session.viewer.history(for: session.document)`.
 ## Your own page overlay
 
 ``PDFReaderView/init(model:pageOverlay:onLinkActivation:)`` lays your view over each visible page,
-above the text selection and the form layer, in the page's frame with its origin at the page's
-top left. Your overlay's own gestures take a touch before the reader's drag and before text
-selection.
+above the text selection, the form layer and the annotation overlay, in the page's frame with its
+origin at the page's top left. Your overlay's own gestures take a touch before the reader's drag
+and before text selection.
 
 ## Form input
 
 `PDFReaderModel(features: [.all, .forms])` gives a reader that takes form input. `.forms`
-installs the form plugin, the signature plugin and the pointer hub, and the ready `Session` gets
-a `FormLayerModel` in `form`. Without `.forms`, `session.form` is `nil`. A `configure` that leaves
-the signature plugin out still opens; a tap on a signature or image box then does nothing.
+installs the form plugin, the signature plugin and the interaction plugin (the pointer hub), and
+the ready `Session` gets a `FormLayerModel` in `form`. Without `.forms`, `session.form` is `nil`.
+A `configure` that leaves the signature plugin out still opens; a tap on a signature or image box
+then does nothing.
 
 The view lays a ``FormLayer`` over each page, between the text selection and your page overlay.
+With `.tools` the annotation overlay sits between the form layer and your page overlay, so a
+stroke drawn over a field shows.
 The page image paints the fields. The layer draws only the viewer's highlighting over each widget
 (its tint, edge and placeholder) and a control over its box:
 

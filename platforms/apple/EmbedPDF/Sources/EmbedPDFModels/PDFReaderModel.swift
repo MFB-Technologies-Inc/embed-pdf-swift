@@ -112,6 +112,12 @@ public final class PDFReaderModel {
     /// `nil` without ``Features/forms``. `PDFReaderView` runs its
     /// ``FormLayerModel/start()`` while the document shows.
     public let form: FormLayerModel?
+    /// What `AnnotationOverlay` (EmbedPDFUI) draws over each page while an
+    /// annotation is being made; `nil` without ``Features/tools``.
+    /// `PDFReaderView` runs its ``AnnotationOverlayModel/start()`` while the
+    /// document shows. A committed drawing stays until the page's image
+    /// shows it: until ``StageReaderModel/presentedRevision(for:)`` moves.
+    public let overlay: AnnotationOverlayModel?
 
     /// The `PageInfo` of a page the stage shows, or `nil` for a page added
     /// after the document opened.
@@ -193,6 +199,12 @@ public final class PDFReaderModel {
   /// Opens the PDF at `url`, a file or a remote address, closing the
   /// document that was open as ``open(_:name:password:)`` does. Ends as ``open(_:name:password:)`` does; a
   /// download that fails ends in ``Phase/failed(_:)``.
+  ///
+  /// The URL is read with the app's own access. A sandboxed macOS app needs
+  /// User Selected File for a file the user picked, the folder's own
+  /// entitlement for a protected folder such as Downloads, and Outgoing
+  /// Connections (Client) for a remote URL. Without them the open ends in
+  /// ``Phase/failed(_:)``.
   public func open(_ url: URL, name: String? = nil) async {
     await load(.url(url, name: name))
   }
@@ -380,12 +392,17 @@ public final class PDFReaderModel {
     // `viewer.page(_:in:)` for visible pages and caching by `PageRef`
     // removes the up-front cost.
     let pages = try await viewer.pages(of: document)
+    let reader = StageReaderModel(stage: stage, render: render, interaction: interaction, link: link)
+    let overlay = features.contains(.tools)
+      ? AnnotationOverlayModel(
+        drafts: try await viewer.annotations(for: document).drafts,
+        revision: { reader.presentedRevision(for: $0) })
+      : nil
     return Session(
-      viewer: viewer, document: document, pages: pages,
-      reader: StageReaderModel(stage: stage, render: render, interaction: interaction, link: link),
+      viewer: viewer, document: document, pages: pages, reader: reader,
       search: search, selection: selection,
       tools: features.contains(.tools) ? interaction.map { ToolModel(interaction: $0) } : nil,
-      form: form)
+      form: form, overlay: overlay)
   }
 
   /// The capability `read` returns, or `nil` when a `configure` left its

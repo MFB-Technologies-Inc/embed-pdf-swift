@@ -25,6 +25,11 @@ There are three ways in:
 - `open(base:layer:name:password:activate:)` restores an editing layer from
   ``PDFViewer/saveLayer(_:)`` over the original PDF it was made from.
 
+> Note: A file URL is read with your app's own access. In a sandboxed macOS app that takes User
+> Selected File for a file the user picked, plus the folder's entitlement for a protected folder
+> such as Downloads. A remote URL takes Outgoing Connections (Client). Without them the open
+> leaves a failed tab. <doc:GettingStarted> lists them.
+
 `activate` makes the new tab the active one, which the calls that take an optional document act
 on when you pass `nil`.
 
@@ -63,6 +68,17 @@ is kept elsewhere anyway. The cost is that the artifact is useless without that 
 
 > Note: Text still open in a form layer's editor isn't in the document yet. When you show forms
 > with `EmbedPDFUI`'s form layer, call `commitDrafts()` on its `FormLayerModel` before you save.
+
+### Send the bytes back
+
+Saving is always your call. Nothing saves on its own, and the viewer never writes back to the file
+or URL a document came from: edits you don't save are gone when the tab closes.
+``PDFViewer/save(_:mode:)`` and ``PDFViewer/saveLayer(_:)`` both return `Data`, and your app sends
+it to wherever the document lives, on disk or on your server.
+
+To replace the stored PDF, send what ``PDFViewer/save(_:mode:)`` returns. To store only the edits,
+leave the original PDF where it is, store the ``PDFViewer/saveLayer(_:)`` artifact beside it, and
+reopen the pair with `open(base:layer:name:password:activate:)`.
 
 ## Close
 

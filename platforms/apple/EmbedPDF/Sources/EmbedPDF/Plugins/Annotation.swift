@@ -29,11 +29,6 @@ public typealias AnnotationCreationDraft = EmbedPDFBindings.AnnotationCreationDr
 /// to translate it with. The range or options it offers are in
 /// `propertyJson`.
 public typealias AnnotationProperty = EmbedPDFBindings.AnnotationProperty
-/// The pre-rename name of `AnnotationRecord`, kept until a future release. It
-/// collides with MapKit's SwiftUI `Annotation` (iOS 17) in any file that
-/// imports EmbedPDF, SwiftUI and MapKit.
-@available(*, deprecated, renamed: "AnnotationRecord", message: "Annotation is removed in a future release.")
-public typealias Annotation = AnnotationRecord
 /// Which annotations `AnnotationCapability.list(_:)` returns: those on
 /// `pages`, of `subtype` (the wire string, such as `"ink"`), or both. A
 /// `nil` member doesn't filter.
@@ -82,6 +77,32 @@ public typealias AnnotationRemeasureSkipReason = EmbedPDFBindings.AnnotationReme
 /// thread. `.writeFailed` is a change the user made that the engine
 /// refused; it's already gone from the view when this arrives.
 public typealias AnnotationEvent = EmbedPDFBindings.AnnotationEvent
+/// One annotation being made, as nodes to draw over its page's bitmap:
+/// its `id`, its `source` (`.draft` or `.ghost`), the `frame` it draws in
+/// and the `frameRotation` to turn its nodes by about the frame's centre,
+/// the `opacity` the whole item draws at, and its `nodes`, in unrotated
+/// page points. Read them with
+/// ``AnnotationDraftsCapability/overlayItems(on:view:)``.
+public typealias AnnotationOverlayItem = EmbedPDFBindings.AnnotationOverlayItem
+/// Why an overlay item is drawn: `.draft` for something being made (a
+/// stroke being drawn, a markup preview), `.ghost` for a see-through
+/// preview of what a tool would place.
+public typealias AnnotationOverlaySource = EmbedPDFBindings.AnnotationOverlaySource
+/// One thing an overlay item draws: a `.rect`, an `.ellipse`, a `.line`, a
+/// `.poly`, a `.path` or `.text`, each with its paint and an optional clip
+/// rect, in unrotated page points.
+public typealias AnnotationSceneNode = EmbedPDFBindings.AnnotationSceneNode
+/// How a scene node paints: `fill` and `stroke` colours (absent means
+/// none), stroke `width`, `opacity`, `dash`, `blend`, `lineCap`, `join`,
+/// the `evenOdd` fill rule, and `hairline` (a 1-point stroke in view space
+/// whatever the zoom).
+public typealias AnnotationScenePaint = EmbedPDFBindings.AnnotationScenePaint
+/// One step of a scene path: `.moveTo`, `.lineTo`, `.quadTo`, `.cubicTo` or
+/// `.close`.
+public typealias AnnotationPathSegment = EmbedPDFBindings.AnnotationPathSegment
+/// The view an overlay is laid out for: the `zoom` from page points to view
+/// points and the page's `rotation` in the view, in degrees clockwise.
+public typealias AnnotationViewEnv = EmbedPDFBindings.AnnotationViewEnv
 /// A created or updated annotation, as the engine confirmed it. Its
 /// `annotationInfo` is the record typed.
 public typealias AnnotationChangedEvent = EmbedPDFBindings.AnnotationChangedEvent
@@ -252,30 +273,6 @@ public struct AnnotationCapability: Sendable {
     try await selectedRecords().map(AnnotationInfo.init)
   }
 
-  /// The `AnnotationRecord` form of `get(_:)`. Read the ``AnnotationInfo``
-  /// overload, whose `record` is this value.
-  @available(*, deprecated, message: "Read the AnnotationInfo overload; its generated property is this record.")
-  @_disfavoredOverload
-  public func get(_ ref: AnnotationRef) async throws(PDFError) -> AnnotationRecord? {
-    try await record(ref)
-  }
-
-  /// The `AnnotationRecord` form of `list(_:)`. Read the ``AnnotationInfo``
-  /// overload, whose `record` is each of these.
-  @available(*, deprecated, message: "Read the AnnotationInfo overload; each one's generated property is its record.")
-  @_disfavoredOverload
-  public func list(_ filter: AnnotationFilter? = nil) async throws(PDFError) -> [AnnotationRecord] {
-    try await records(filter)
-  }
-
-  /// The `AnnotationRecord` form of `selected()`. Read the
-  /// ``AnnotationInfo`` overload, whose `record` is each of these.
-  @available(*, deprecated, message: "Read the AnnotationInfo overload; each one's generated property is its record.")
-  @_disfavoredOverload
-  public func selected() async throws(PDFError) -> [AnnotationRecord] {
-    try await selectedRecords()
-  }
-
   private func record(_ ref: AnnotationRef) async throws(PDFError) -> AnnotationRecord? {
     try await bridged { try await handle.get(annotationRef: ref) }
   }
@@ -364,14 +361,6 @@ public struct AnnotationCapability: Sendable {
     try await hitRecord(at: point, on: page).map(AnnotationInfo.init)
   }
 
-  /// The `AnnotationRecord` form of `hitTest(at:on:)`. Read the
-  /// ``AnnotationInfo`` overload, whose `record` is this value.
-  @available(*, deprecated, message: "Read the AnnotationInfo overload; its generated property is this record.")
-  @_disfavoredOverload
-  public func hitTest(at point: Point, on page: PageRef) async throws(PDFError) -> AnnotationRecord? {
-    try await hitRecord(at: point, on: page)
-  }
-
   private func hitRecord(at point: Point, on page: PageRef) async throws(PDFError) -> AnnotationRecord? {
     try await bridged { try await handle.hitTestAt(page: page, point: point) }
   }
@@ -427,35 +416,6 @@ public struct AnnotationCapability: Sendable {
     _ fieldsJSON: String, on page: PageRef, tool: ToolID? = nil, select: Bool = false
   ) async throws(PDFError) -> AnnotationRef {
     try await create(fieldsJSON, on: page, tool: tool, engineSelect: select)
-  }
-
-  /// `nil` is `false`.
-  @available(*, deprecated, message: "Pass a Bool: leave select out for nil, which is false.")
-  public func create(
-    _ fieldsJSON: String, on page: PageRef, tool: ToolID? = nil, select: Bool?
-  ) async throws(PDFError) -> AnnotationRef {
-    try await create(fieldsJSON, on: page, tool: tool, engineSelect: select)
-  }
-
-  /// `create(_:on:tool:select:)` with the tool named by its string ID.
-  /// Pass a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func create(
-    _ fieldsJSON: String, on page: PageRef, tool: String?, select: Bool = false
-  ) async throws(PDFError) -> AnnotationRef {
-    try await create(fieldsJSON, on: page, tool: tool.map(ToolID.init(rawValue:)), engineSelect: select)
-  }
-
-  /// `create(_:on:tool:select:)` with a string tool ID and an optional
-  /// `select`, where `nil` is `false`. Pass a ``ToolID`` and a `Bool`
-  /// instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func create(
-    _ fieldsJSON: String, on page: PageRef, tool: String?, select: Bool?
-  ) async throws(PDFError) -> AnnotationRef {
-    try await create(fieldsJSON, on: page, tool: tool.map(ToolID.init(rawValue:)), engineSelect: select)
   }
 
   private func create(
@@ -515,13 +475,6 @@ public struct AnnotationCapability: Sendable {
   /// exist (`not-found`).
   public func reorder(_ refs: [AnnotationRef], to position: AnnotationPosition) async throws(PDFError) {
     try await reorder(refs, positionJSON: position.json)
-  }
-
-  /// `positionJSON` is the engine's `AnnotationPosition` JSON, as
-  /// ``AnnotationPosition/json`` spells it.
-  @available(*, deprecated, message: "Pass an AnnotationPosition: .end for \"end\", .before(annotation:) for {\"before\": ref}.")
-  public func reorder(_ refs: [AnnotationRef], to positionJSON: String) async throws(PDFError) {
-    try await reorder(refs, positionJSON: positionJSON)
   }
 
   private func reorder(_ refs: [AnnotationRef], positionJSON: String) async throws(PDFError) {
@@ -817,24 +770,10 @@ public struct AnnotationToolsCapability: Sendable {
     try await bridged { try await handle.tool(id: id.rawValue) }
   }
 
-  /// `tool(_:)` with the ID as a string. Pass a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func tool(_ id: String) async throws(PDFError) -> AnnotationTool? {
-    try await tool(ToolID(rawValue: id))
-  }
-
   /// The engine's field bag a new annotation from this tool starts with,
   /// as JSON.
   public func defaults(for toolID: ToolID) async throws(PDFError) -> String {
     try await bridged { try await handle.defaults(toolId: toolID.rawValue) }
-  }
-
-  /// `defaults(for:)` with the ID as a string. Pass a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func defaults(for toolID: String) async throws(PDFError) -> String {
-    try await defaults(for: ToolID(rawValue: toolID))
   }
 
   /// The tool's defaults as the patch of its subtype (`InkAnnotationPatch`
@@ -891,25 +830,9 @@ public struct AnnotationToolsCapability: Sendable {
     try await bridged { try await handle.updateDefaults(toolId: toolID.rawValue, changesJson: changesJSON) }
   }
 
-  /// `updateDefaults(_:for:)` with a field bag and the ID as a string.
-  /// Pass a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func updateDefaults(_ changesJSON: String, for toolID: String) async throws(PDFError) {
-    try await updateDefaults(changesJSON, for: ToolID(rawValue: toolID))
-  }
-
   /// What the tool's style panel shows.
   public func properties(for toolID: ToolID) async throws(PDFError) -> AnnotationSelectionProps {
     try await bridged { try await handle.properties(toolId: toolID.rawValue) }
-  }
-
-  /// `properties(for:)` with the ID as a string. Pass a ``ToolID``
-  /// instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func properties(for toolID: String) async throws(PDFError) -> AnnotationSelectionProps {
-    try await properties(for: ToolID(rawValue: toolID))
   }
 }
 
@@ -941,7 +864,9 @@ public struct AnnotationDraftsCapability: Sendable {
 
   /// Makes the ink drawing that waits for its next stroke an annotation
   /// now, instead of after the tool's pause. A stroke still being drawn is
-  /// left alone, and with no drawing waiting this does nothing.
+  /// left alone, and with no drawing waiting this does nothing. Call it
+  /// before ``PDFViewer/save(_:mode:)``: a drawing still waiting isn't in
+  /// the saved bytes.
   ///
   /// It returns once the annotation is shown, before the engine confirms
   /// it; the confirmed annotation arrives as a `.created` event on
@@ -966,6 +891,33 @@ public struct AnnotationDraftsCapability: Sendable {
   /// Drop every gesture in progress: drafts, ghosts, placement previews.
   public func cancel() async throws(PDFError) {
     try await bridged { try await handle.cancel() }
+  }
+
+  /// What to draw over `page`'s bitmap for the annotations being made on
+  /// it: a stroke being drawn, a markup or placement preview. Empty when
+  /// nothing is in progress. Read it again on each
+  /// ``overlayChanges`` element.
+  ///
+  /// - Parameters:
+  ///   - page: The page to read.
+  ///   - view: The zoom and rotation the page is shown at.
+  /// - Throws: ``PDFError/Code/instanceClosed`` once the document has
+  ///   closed.
+  public func overlayItems(on page: PageRef, view: AnnotationViewEnv) async throws(PDFError)
+    -> [AnnotationOverlayItem]
+  {
+    try await bridged { try await handle.overlayItems(page: page, view: view) }
+  }
+
+  /// One element after every change that can move what
+  /// ``overlayItems(on:view:)`` gives: the pages where a drawing became an
+  /// annotation in that change, often none. Keep drawing a committed
+  /// drawing until its page's bitmap shows the annotation; a cancelled
+  /// drawing commits nothing. Finishes when the document closes (at once if
+  /// it already has) or the viewer is destroyed. Each read is a new
+  /// subscription.
+  public var overlayChanges: AsyncStream<[PageRef]> {
+    viewer.registry.stream { handle.subscribeOverlay(listener: $0) }
   }
 
   /// Starts typing into an annotation's text, and selects it. An
@@ -1046,18 +998,6 @@ public struct AnnotationDraftsCapability: Sendable {
     }
   }
 
-  /// `createMarkup(_:quadsJSON:on:preset:)` with the subtype and preset
-  /// as strings. Pass an ``AnnotationSubtype`` and a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass an AnnotationSubtype: .highlight for \"highlight\", or AnnotationSubtype(_:) for a string.")
-  @_disfavoredOverload
-  public func createMarkup(
-    _ subtype: String, quadsJSON: String, on page: PageRef, preset: String? = nil
-  ) async throws(PDFError) {
-    try await createMarkup(
-      AnnotationSubtype(rawValue: subtype), quadsJSON: quadsJSON, on: page,
-      preset: preset.map(ToolID.init(rawValue:)))
-  }
-
   /// An insert caret at the end of a run of text.
   public func createCaret(at anchor: AnnotationTextEndAnchor, on page: PageRef)
     async throws(PDFError)
@@ -1074,18 +1014,6 @@ public struct AnnotationDraftsCapability: Sendable {
       try await handle.createReplaceText(
         page: page, quadsJson: quadsJSON, anchor: anchor, preset: preset?.rawValue)
     }
-  }
-
-  /// `createReplaceText(quadsJSON:caretAt:on:preset:)` with the preset as
-  /// a string. Pass a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func createReplaceText(
-    quadsJSON: String, caretAt anchor: AnnotationTextEndAnchor, on page: PageRef,
-    preset: String?
-  ) async throws(PDFError) {
-    try await createReplaceText(
-      quadsJSON: quadsJSON, caretAt: anchor, on: page, preset: preset.map(ToolID.init(rawValue:)))
   }
 
   /// Shows the markup a text selection would make, before anything is
@@ -1109,17 +1037,6 @@ public struct AnnotationDraftsCapability: Sendable {
     }
   }
 
-  /// `previewMarkup(_:pages:preset:)` with the subtype and preset as
-  /// strings. Pass an ``AnnotationSubtype`` and a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass an AnnotationSubtype: .highlight for \"highlight\", or AnnotationSubtype(_:) for a string.")
-  @_disfavoredOverload
-  public func previewMarkup(
-    _ subtype: String, pages: [AnnotationPageQuads], preset: String? = nil
-  ) async throws(PDFError) {
-    try await previewMarkup(
-      AnnotationSubtype(rawValue: subtype), pages: pages, preset: preset.map(ToolID.init(rawValue:)))
-  }
-
   /// Removes the preview `previewMarkup(_:pages:preset:)` shows. Without
   /// one, nothing changes.
   ///
@@ -1138,35 +1055,6 @@ public struct AnnotationDraftsCapability: Sendable {
     async throws(PDFError) -> [AnnotationRef]
   {
     try await createFromSelection(toolID, engineClear: clear)
-  }
-
-  /// `nil` is `true`.
-  @available(*, deprecated, message: "Pass a Bool: leave clear out for nil, which is true.")
-  public func createFromSelection(tool toolID: ToolID, clear: Bool?)
-    async throws(PDFError) -> [AnnotationRef]
-  {
-    try await createFromSelection(toolID, engineClear: clear)
-  }
-
-  /// `createFromSelection(tool:clear:)` with the tool ID as a string. Pass
-  /// a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func createFromSelection(tool toolID: String, clear: Bool = true)
-    async throws(PDFError) -> [AnnotationRef]
-  {
-    try await createFromSelection(ToolID(rawValue: toolID), engineClear: clear)
-  }
-
-  /// `createFromSelection(tool:clear:)` with a string tool ID and an
-  /// optional `clear`, where `nil` is `true`. Pass a ``ToolID`` and a
-  /// `Bool` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func createFromSelection(tool toolID: String, clear: Bool?)
-    async throws(PDFError) -> [AnnotationRef]
-  {
-    try await createFromSelection(ToolID(rawValue: toolID), engineClear: clear)
   }
 
   private func createFromSelection(_ toolID: ToolID, engineClear: Bool?)
@@ -1266,18 +1154,6 @@ public struct AnnotationDraftsCapability: Sendable {
     }
   }
 
-  /// `hoverGhost(tool:at:on:displayRotation:zoom:)` with the tool ID as a
-  /// string. Pass a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func hoverGhost(
-    tool toolID: String, at point: Point, on page: PageRef, displayRotation: Double? = nil,
-    zoom: Double? = nil
-  ) async throws(PDFError) {
-    try await hoverGhost(
-      tool: ToolID(rawValue: toolID), at: point, on: page, displayRotation: displayRotation, zoom: zoom)
-  }
-
   /// Removes the ghost `hoverGhost(tool:at:on:displayRotation:zoom:)`
   /// shows, as when the pointer leaves the page.
   ///
@@ -1298,16 +1174,6 @@ public struct AnnotationDraftsCapability: Sendable {
       try await handle.previewPlacement(
         toolId: toolID.rawValue, page: page, from: from, to: to, displayRotation: displayRotation)
     }
-  }
-
-  /// `previewPlacement(tool:from:to:on:displayRotation:)` with the tool ID
-  /// as a string, on an unturned page. Pass a ``ToolID`` instead.
-  @available(*, deprecated, message: "Pass a ToolID: .highlight for \"highlight\", or ToolID(_:) for a string.")
-  @_disfavoredOverload
-  public func previewPlacement(tool toolID: String, from: Point, to: Point, on page: PageRef)
-    async throws(PDFError)
-  {
-    try await previewPlacement(tool: ToolID(rawValue: toolID), from: from, to: to, on: page)
   }
 
   /// Removes the box
@@ -1555,6 +1421,16 @@ public struct AnnotationThreadsCapability: Sendable {
 extension EventRelay: AnnotationEventListener where Event == AnnotationEvent {
   func onEvent(event: AnnotationEvent) {
     continuation.yield(event)
+  }
+
+  func onEnd() {
+    continuation.finish()
+  }
+}
+
+extension EventRelay: AnnotationOverlayListener where Event == [PageRef] {
+  func onChanged(committed: [PageRef]) {
+    continuation.yield(committed)
   }
 
   func onEnd() {
