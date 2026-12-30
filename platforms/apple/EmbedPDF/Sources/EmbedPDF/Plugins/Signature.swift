@@ -66,6 +66,9 @@ public typealias SignatureCoverage = EmbedPDFBindings.SignatureCoverage
 ///
 /// > Important: None of it is verified. A trusted timestamp, in
 /// > `SignatureVerdict.timestamp`, is the time you can rely on.
+///
+/// The facts the key's holder signs are another thing: see
+/// ``SignatureClaimedAttribute``.
 public typealias SignatureSignerClaims = EmbedPDFBindings.SignatureSignerClaims
 /// A signature field's seed value (`/SV`): the parser, filter,
 /// sub-filters, digest methods and reasons the field asks a signer to use,
@@ -122,6 +125,12 @@ public typealias SignaturePending = EmbedPDFBindings.SignaturePending
 /// `.invalid` only on proof and `.indeterminate` when something can't be
 /// established. Without trust anchors, a good signature is
 /// `.validUntrusted` at best.
+///
+/// `claimedAttributes` holds the facts the key's holder stated, each a
+/// ``SignatureClaimedAttribute``. They are the signer's own words. Nothing
+/// verifies them, and they don't count in `summary`.
+/// `claimedAttributesProblem` says why they can't be told, and the list is empty
+/// then.
 public typealias SignatureVerdict = EmbedPDFBindings.SignatureVerdict
 /// Whether the signed bytes still hash to what the CMS signed: `.valid`,
 /// `.invalid`, or `.indeterminate` when it can't be checked.
@@ -181,16 +190,19 @@ public typealias SignatureFindingVerdict = EmbedPDFBindings.SignatureFindingVerd
 /// the stamp plugin), or artwork bytes, a PDF, PNG or JPEG.
 public typealias SignatureMark = EmbedPDFBindings.SignatureMark
 /// What the signature dictionary says about the signer: name, reason,
-/// location and contact. Every member is optional, and `name` defaults to
-/// the certificate's common name. Readers see it as the signer's claim.
+/// location and contact. Every member is optional. When you
+/// `sign`, `name` defaults to the certificate's common name; when you
+/// `prepareSignature`, it stays empty unless you pass one. Readers see it as
+/// the signer's claim.
 public typealias SignatureSignerInput = EmbedPDFBindings.SignatureSignerInput
 /// What `SignatureCapability.sign(_:with:)` takes: the field, the mark
-/// drawn into it (`nil` signs with no appearance), what the signature
+/// drawn into it (`nil` keeps the box as it is), what the signature
 /// dictionary says about the signer, and the options below.
 ///
-/// `certify` is a DocMDP permission, 1 to 3: it needs `allowCertify`,
-/// `doc.sign.certify` and no earlier signature in the document. `lock` is
-/// a field lock for this signature, also written as the field's `/Lock`.
+/// `certify` is a DocMDP permission, 1 to 3: it needs
+/// `doc.sign.certify` and no earlier signature in the document. The
+/// `allowCertify` setting governs `canCertify()` and `place(_:at:)` only.
+/// `lock` is a field lock for this signature, also written as the field's `/Lock`.
 /// `timestampAuthority` overrides the setting for this call; `nil` uses
 /// it.
 ///
@@ -198,6 +210,11 @@ public typealias SignatureSignerInput = EmbedPDFBindings.SignatureSignerInput
 /// 256 bytes to 4 MiB; `nil` works it out from the key and the authority.
 /// A room the key's signature can't fit, or one out of that range, is
 /// refused before the key is asked to sign.
+///
+/// Without a `field` the engine makes one that shows nowhere. That takes
+/// `doc.sign` and no `mark`. The field it made is in the result.
+/// It's refused after a certification of level 1, a signature that locks with
+/// `.all`, or one with an `.exclude` that doesn't name the new field.
 public typealias SignatureSignInput = EmbedPDFBindings.SignatureSignInput
 /// What `SignatureCapability.prepareSignature(_:)` takes: what `sign`
 /// takes, plus the CMS profile (`subFilter`, `ETSI.CAdES.detached` when
@@ -210,7 +227,8 @@ public typealias SignaturePrepareInput = EmbedPDFBindings.SignaturePrepareInput
 /// The first step of a two-step signing: the digest to sign elsewhere and
 /// its algorithm (`sha256`, `sha384` or `sha512`), the `signingId` to
 /// complete it with, the byte range and room reserved for the CMS, the
-/// version the second step must find, and when it expires.
+/// version the second step must find, and when it expires. `field` is the field
+/// made for a signing that named none, and `nil` otherwise.
 public typealias SignaturePrepared = EmbedPDFBindings.SignaturePrepared
 /// What a signing was built on: the SHA-256 of the saved bytes, and the
 /// working copy's edit sequence number at the time (`editsVersion`).
@@ -234,7 +252,8 @@ public typealias SignatureCompletionStatus = EmbedPDFBindings.SignatureCompletio
 /// left out.
 public typealias SignatureFinishOptions = EmbedPDFBindings.SignatureFinishOptions
 /// What `finish(_:with:)` locks over the signer's part: `.without`, no lock of
-/// its own, or `.fields(lock:)`. Left out, it is the signer's part.
+/// its own, which leaves the default lock of `sign(_:with:)`, or
+/// `.fields(lock:)`. Left out, it is the signer's part.
 public typealias SignatureFinishLock = EmbedPDFBindings.SignatureFinishLock
 /// What `finish(_:with:)` resolves: `.signed(field:result:)`, or
 /// `.incomplete(missing:invalid:)` with nothing signed.
@@ -662,7 +681,9 @@ public struct SignatureCapability: Sendable {
   }
 
   /// Seal `input.field` with `signer`, or the viewer's. Fails with the
-  /// signer's own error when it throws, and leaves nothing pending.
+  /// signer's own error when it throws, and leaves nothing pending. Without a
+  /// field, it seals the document in one it makes, which shows nowhere and is in
+  /// the result.
   ///
   /// The text this writes before it seals is the form plugin's drafts. The
   /// native form layer (`FormLayerModel` in EmbedPDFModels) keeps its own:
@@ -675,6 +696,36 @@ public struct SignatureCapability: Sendable {
     try await bridgedCancellable { token in try await handle.sign(input: input, signer: signer, cancel: token) }
   }
 
+  /// ``sign(_:with:)``, with facts the key's holder states in the signature.
+  ///
+  /// - Parameters:
+  ///   - input: What to sign, and how.
+  ///   - signer: The key. The facts are its holder's, so the viewer's signer
+  ///     can't stand in here: it takes its own in
+  ///     ``PDFViewer/setSigner(_:claims:)``.
+  ///   - claims: The facts, read once, as the signing starts. ``SignatureClaims``
+  ///     holds a fixed list. The signature proves that the key signed them, and
+  ///     nobody verifies that they're true.
+  /// - Throws: ``PDFError/Code/invalidInput`` for a kind stated twice or a value
+  ///   that isn't one, before the key is asked.
+  @_disfavoredOverload  // `signatures.sign` without labels stays the method above.
+  public func sign(
+    _ input: SignatureSignInput, with signer: any SignatureSigner, claims: any SignatureClaimsProvider
+  ) async throws(PDFError) -> SignatureCompletion {
+    try await bridgedCancellable { token in
+      try await handle.sign(input: input, signer: signer, cancel: token, claims: claims)
+    }
+  }
+
+  /// Moves the stage to the field's box, a third down the view, smoothly. Does
+  /// nothing without the stage plugin, for a field with no box, and for one the
+  /// document doesn't have.
+  ///
+  /// - Throws: ``PDFError/Code/instanceClosed`` when the document is closed.
+  public func reveal(_ field: FormFieldRef) async throws(PDFError) {
+    try await bridged { try await handle.reveal(field: field) }
+  }
+
   /// Seal your part as the last step, with one signature: pick the field
   /// (the first one in document order you may sign and haven't, unless
   /// `options.field` names one), write the day of signing and what is still
@@ -685,8 +736,10 @@ public struct SignatureCapability: Sendable {
   /// field while no mark is drawn in it.
   ///
   /// Throws before anything is written for no field to sign, a field you may
-  /// not sign, another `finish` running, a pending two-step signing, or no
-  /// key. Cancelling the task throws `operation-cancelled`.
+  /// not sign, another `finish` running or a pending two-step signing. A
+  /// missing key throws `invalid-input` only after the form is checked, when
+  /// the day of signing is already written. Cancelling the task throws
+  /// `operation-cancelled`.
   ///
   /// "What is still typed" is the form plugin's drafts. The native form
   /// layer (`FormLayerModel` in EmbedPDFModels) keeps its own: finish through
@@ -700,6 +753,18 @@ public struct SignatureCapability: Sendable {
     }
   }
 
+  /// ``finish(_:with:)``, with facts the key's holder states in the signature,
+  /// as for ``sign(_:with:claims:)``.
+  @_disfavoredOverload  // `signatures.finish` without labels stays the method above.
+  public func finish(
+    _ options: SignatureFinishOptions = SignatureFinishOptions(), with signer: any SignatureSigner,
+    claims: any SignatureClaimsProvider
+  ) async throws(PDFError) -> SignatureFinishResult {
+    try await bridgedCancellable { token in
+      try await handle.finish(options: options, signer: signer, cancel: token, claims: claims)
+    }
+  }
+
   /// Whether `finish(_:with:)` has a field to sign: a signature field you
   /// may sign that isn't signed yet.
   public func canFinish() async throws(PDFError) -> Bool {
@@ -707,8 +772,11 @@ public struct SignatureCapability: Sendable {
   }
 
   /// Phase one of an external signing: the digest to sign elsewhere.
-  /// Cancelled before the signing is prepared, it parks nothing; cancelled
-  /// later, it may leave one parked, to give up with `cancelPending()`.
+  /// Cancelling the task either throws ``PDFError/Code/operationCancelled`` and
+  /// leaves nothing parked, or comes too late and returns the signing. Then
+  /// complete it, or give it up with `cancelPending()`. After the throw the
+  /// document takes changes again at once, though ``pending()`` can still name
+  /// the signing for a moment.
   public func prepareSignature(_ input: SignaturePrepareInput) async throws(PDFError) -> SignaturePrepared {
     try await bridgedCancellable { token in try await handle.prepareSignature(input: input, cancel: token) }
   }
@@ -751,8 +819,9 @@ public struct SignatureCapability: Sendable {
   /// setting's route whether its certificates were good at its timestamp,
   /// and store the answers in the file; `nil` for every signature. With
   /// `documentTimestamp` set, a document timestamp follows. All or nothing
-  /// for the answers. Needs `doc.sign`, the `revocation` setting and trust
-  /// anchors; without them it throws `invalid-input`.
+  /// for the answers. Needs `doc.sign`, without which it throws
+  /// `permission-denied`, and the `revocation` setting and trust anchors,
+  /// without which it throws `invalid-input`.
   public func addValidationInfo(_ field: FormFieldRef? = nil) async throws(PDFError)
     -> SignatureValidationInfoAdded
   {
@@ -806,8 +875,21 @@ extension PDFViewer {
 
   /// The signer `sign` uses when a call names none, for every document.
   /// Takes effect at the next signing. `nil` clears it.
+  /// Facts that ``setSigner(_:claims:)`` set go with the signer they came with.
   public func setSigner(_ signer: (any SignatureSigner)?) {
     host.setSignatureSigner(signer: signer)
+  }
+
+  /// ``setSigner(_:)``, with facts the key's holder states in each signature it
+  /// makes.
+  ///
+  /// - Parameters:
+  ///   - signer: The key.
+  ///   - claims: The facts, asked for once as each signing starts. Nobody
+  ///     verifies them: see ``SignatureClaimedAttribute``.
+  @_disfavoredOverload  // `viewer.setSigner` without labels stays the method above.
+  public func setSigner(_ signer: any SignatureSigner, claims: any SignatureClaimsProvider) {
+    host.setSignatureSigner(signer: signer, claims: claims)
   }
 
   /// The anchors validation trusts, each for every use, from your app.

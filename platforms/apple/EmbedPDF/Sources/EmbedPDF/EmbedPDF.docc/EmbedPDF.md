@@ -26,10 +26,18 @@ can't, like the network transport and the signer.
 ### Opening and saving
 
 - <doc:OpeningAndSaving>
+- <doc:SeveralDocuments>
+- <doc:SyncingAnnotations>
 - ``DocumentFetcher``
 - ``URLSessionDocumentFetcher``
 - ``DocumentInfo``
 - ``SaveMode``
+- ``SaveOutcome``
+- ``ViewerPlatform``
+- ``ViewerFileSaver``
+- ``ViewerFilePicker``
+- ``ViewerURIOpener``
+- ``ViewerAlertPresenter``
 - ``DocumentPermission``
 - ``DocumentProtection``
 - ``DocumentSync``
@@ -47,6 +55,9 @@ can't, like the network transport and the signer.
 ### Concepts
 
 - <doc:Concepts>
+- <doc:Permissions>
+- <doc:Security>
+- <doc:KnownLimits>
 - ``PageRef``
 - ``PageGeometry``
 - ``Point``
@@ -59,9 +70,28 @@ can't, like the network transport and the signer.
 - ``JSONValue``
 - ``Nullable``
 
-### Plugins
+### Plugins and interface
 
 - <doc:Plugins>
+- <doc:Commands>
+- <doc:PanelsAndToolbars>
+- <doc:Theming>
+- <doc:Translations>
+- <doc:LinksAndActions>
+- ``CommandsCapability``
+- ``CommandHandler``
+- ``ShellCapability``
+- ``I18nCapability``
+- ``BundleLocaleLoader``
+- ``LinkCapability``
+- ``ActionsCapability``
+- ``JavaScriptCoreEngineFactory``
+- ``FeedbackCapability``
+
+### Viewing
+
+- <doc:ViewingPages>
+- <doc:Rendering>
 - ``StageCapability``
 - ``PageNavigator``
 - ``PageZoom``
@@ -72,16 +102,7 @@ can't, like the network transport and the signer.
 - ``InteractionCapability``
 - ``ToolSwitcher``
 - ``ToolID``
-- ``LinkCapability``
-- ``ActionsCapability``
-- ``JavaScriptCoreEngineFactory``
-- ``CommandsCapability``
-- ``CommandHandler``
-- ``ShellCapability``
 - ``ViewManagerCapability``
-- ``FeedbackCapability``
-- ``I18nCapability``
-- ``BundleLocaleLoader``
 
 ### Text
 
@@ -92,6 +113,13 @@ can't, like the network transport and the signer.
 ### Annotations
 
 - <doc:Annotations>
+- <doc:AnnotationTools>
+- <doc:FreeText>
+- <doc:Comments>
+- <doc:Stamps>
+- <doc:Measurements>
+- <doc:Redaction>
+- <doc:ImportingAnnotations>
 - ``AnnotationCapability``
 - ``AnnotationDraftsCapability``
 - ``AnnotationSelectionCapability``
@@ -111,16 +139,27 @@ can't, like the network transport and the signer.
 ### Forms and signatures
 
 - <doc:FormsAndSignatures>
+- <doc:BuildingForms>
+- <doc:FormData>
+- <doc:Signatures>
+- <doc:SigningFlow>
 - ``FormCapability``
 - ``SignatureCapability``
 - ``KeychainSigner``
 - ``KeychainSignerError``
+- ``SignatureClaims``
+- ``SignatureClaimedAttribute``
+- ``SignatureClaimsProvider``
 - ``TrustAnchors``
 - ``URLSessionSignatureTransport``
 
 ### Pages, outline, attachments, metadata, history
 
 - <doc:DocumentStructure>
+- <doc:Pages>
+- <doc:Outline>
+- <doc:AttachmentsAndMetadata>
+- <doc:UndoAndRedo>
 - ``PageEditCapability``
 - ``OutlineCapability``
 - ``AttachmentCapability``

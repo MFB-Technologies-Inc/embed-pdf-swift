@@ -59,8 +59,9 @@ public typealias RedactionUnmarkFailure = EmbedPDFBindings.RedactionUnmarkFailur
 ///
 /// `scope` is what was applied, `results` holds one entry per page, and
 /// `removedAnnotationCount` counts the annotations removed alongside the
-/// marks (popups and detached widgets), not the marks themselves. `opId`
-/// is the operation id of the document change.
+/// marks (overlapping annotations with their popups, and detached
+/// widgets), not the marks themselves. A reply outside every mark stays.
+/// `opId` is the operation id of the document change.
 public typealias RedactionApplyResult = EmbedPDFBindings.RedactionApplyResult
 /// What an apply covered: `.pages(pages:)`, every mark on each page, or
 /// `.annotations(refs:)`, exactly these marks.
@@ -163,7 +164,13 @@ public struct RedactionCapability: Sendable {
   /// what an apply removes. Each mark takes its look from the redact tool's
   /// defaults.
   ///
-  /// - Returns: The new marks; empty when nothing is selected.
+  /// It marks only the pages whose text is loaded, and skips the others
+  /// without an error. Call ``SelectionCapability/ensureLoaded(_:)`` for each
+  /// page before you mark a selection made in code.
+  ///
+  /// - Returns: The new marks; empty when nothing is selected, or when no
+  ///   selected page's text is loaded. With dozens of pages it can leave out
+  ///   marks that were made, so read ``pending(on:)`` for all of them.
   /// - Throws: ``PDFError/Code/permissionDenied`` without
   ///   `annotations:create`; ``PDFError/Code/unsupported`` when the viewer
   ///   has no selection plugin; ``PDFError/Code/operationCancelled`` when
@@ -263,10 +270,14 @@ public struct RedactionCapability: Sendable {
 
   /// Apply these pending marks. Irreversible.
   ///
-  /// - Throws: ``PDFError/Code/notFound`` when none of `refs` is a pending
+  /// ``canApply()`` tells beforehand whether the session may.
+  ///
+  /// - Throws: ``PDFError/Code/permissionDenied`` without
+  ///   `doc.pages.modify`, `doc.annotate.modify` and `doc.redact`, or when a
+  ///   signature forbids the change;
+  ///   ``PDFError/Code/notFound`` when none of `refs` is a pending
   ///   mark; ``PDFError/Code/unsupported`` when the engine has no redaction
-  ///   service; ``PDFError/Code/permissionDenied`` when the engine refuses
-  ///   the permissions ``canApply()`` checks;
+  ///   service;
   ///   ``PDFError/Code/operationCancelled`` when the task is cancelled; or
   ///   ``PDFError/Code/instanceClosed`` after the document closes.
   public func apply(_ refs: [AnnotationRef]) async throws(PDFError) -> RedactionApplyResult {
@@ -275,11 +286,15 @@ public struct RedactionCapability: Sendable {
 
   /// Apply every mark on these pages. Irreversible.
   ///
-  /// - Throws: ``PDFError/Code/invalidInput`` for an empty `pages`;
+  /// ``canApply()`` tells beforehand whether the session may.
+  ///
+  /// - Throws: ``PDFError/Code/permissionDenied`` without
+  ///   `doc.pages.modify`, `doc.annotate.modify` and `doc.redact`, or when a
+  ///   signature forbids the change;
+  ///   ``PDFError/Code/invalidInput`` for an empty `pages`;
   ///   ``PDFError/Code/notFound`` for a page that isn't in the document;
   ///   ``PDFError/Code/unsupported`` when the engine has no redaction
-  ///   service; ``PDFError/Code/permissionDenied`` when the engine refuses
-  ///   the permissions ``canApply()`` checks;
+  ///   service;
   ///   ``PDFError/Code/operationCancelled`` when the task is cancelled; or
   ///   ``PDFError/Code/instanceClosed`` after the document closes.
   public func apply(pages: [PageRef]) async throws(PDFError) -> RedactionApplyResult {
@@ -288,10 +303,14 @@ public struct RedactionCapability: Sendable {
 
   /// Apply every redaction in the document. Irreversible.
   ///
-  /// - Throws: ``PDFError/Code/notReady`` when the document has no pages;
+  /// ``canApply()`` tells beforehand whether the session may.
+  ///
+  /// - Throws: ``PDFError/Code/permissionDenied`` without
+  ///   `doc.pages.modify`, `doc.annotate.modify` and `doc.redact`, or when a
+  ///   signature forbids the change;
+  ///   ``PDFError/Code/notReady`` when the document has no pages;
   ///   ``PDFError/Code/unsupported`` when the engine has no redaction
-  ///   service; ``PDFError/Code/permissionDenied`` when the engine refuses
-  ///   the permissions ``canApply()`` checks;
+  ///   service;
   ///   ``PDFError/Code/operationCancelled`` when the task is cancelled; or
   ///   ``PDFError/Code/instanceClosed`` after the document closes.
   public func applyAll() async throws(PDFError) -> RedactionApplyResult {

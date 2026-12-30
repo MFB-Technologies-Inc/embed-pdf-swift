@@ -50,8 +50,10 @@ public struct PDFError: Error, Sendable, Equatable {
     /// `permission-denied`: the scope, the document's permissions or its
     /// password refused it (a wrong `unlock` password is this).
     public static let permissionDenied = Code("permission-denied")
-    /// `unsupported`: the plugin isn't in the `ViewerConfig`, or the engine
-    /// can't do it.
+    /// `unsupported`: the plugin isn't in the `ViewerConfig`, the engine
+    /// can't do it, or nobody saves or picks a file: set a
+    /// ``ViewerFileSaver`` or a ``ViewerFilePicker`` with
+    /// ``PDFViewer/setPlatform(_:)``.
     public static let unsupported = Code("unsupported")
     /// `not-found`: no such document, page, annotation or other resource.
     public static let notFound = Code("not-found")
@@ -94,7 +96,7 @@ public struct PDFError: Error, Sendable, Equatable {
     /// or a signing while submissions wait for the server's answer.
     public static let pendingSubmissions = Code("pending-submissions")
     /// `recovery-required`: a storage failure left the document refusing
-    /// every edit. ``SyncRecovery`` says what can still be done.
+    /// edits, reads and saves. ``SyncRecovery`` says what can still be done.
     public static let recoveryRequired = Code("recovery-required")
     /// `storage-unavailable`: the ``SyncStorage`` failed to reserve or read
     /// the slot, so the open failed.
@@ -120,8 +122,8 @@ public struct PDFError: Error, Sendable, Equatable {
     /// `missing-checkpoint`: the storage has no slot, and its options say
     /// one must exist.
     public static let missingCheckpoint = Code("missing-checkpoint")
-    /// `invalid-checkpoint`: the stored checkpoint doesn't read, or belongs
-    /// to another file or user.
+    /// `invalid-checkpoint`: the stored checkpoint doesn't read. One of another
+    /// file is ``otherVersion``, and one of another user ``permissionDenied``.
     public static let invalidCheckpoint = Code("invalid-checkpoint")
     /// `stale-checkpoint`: another generation holds the storage slot.
     public static let staleCheckpoint = Code("stale-checkpoint")

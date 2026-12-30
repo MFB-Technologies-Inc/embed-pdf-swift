@@ -219,7 +219,7 @@ public final class StageReaderModel {
   /// failed leaves it, and loads again the next time it comes into view.
   @ObservationIgnored private var linkPages: Set<PageRef> = []
   /// Runs as each pointer sample is handed to the hub. Tests record them.
-  @ObservationIgnored var pointerSampleDispatched: (@MainActor (PointerSample) -> Void)? {
+  @ObservationIgnored package var pointerSampleDispatched: (@MainActor (PointerSample) -> Void)? {
     didSet { pointer?.dispatched = pointerSampleDispatched }
   }
 
@@ -720,7 +720,8 @@ public final class StageReaderModel {
   /// Link activations the document reports while ``task()`` runs: the
   /// outcome of a tap that lands on a link, and also of an activation the
   /// app makes itself through `LinkCapability`. A `.uri` is the app's to
-  /// open. Never yields without a `LinkCapability`.
+  /// open, and an `.openedUri` isn't: the viewer's `ViewerURIOpener` has it.
+  /// Never yields without a `LinkCapability`.
   ///
   /// Each read is a new stream, and every stream open when an activation
   /// arrives gets it, so a second reader takes nothing from the first. A

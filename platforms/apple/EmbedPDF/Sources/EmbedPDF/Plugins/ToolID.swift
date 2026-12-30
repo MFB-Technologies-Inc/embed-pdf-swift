@@ -30,12 +30,20 @@ public struct ToolID: RawRepresentable, Hashable, Sendable, Codable,
   // The hub's own.
   /// `pointer`: selects text, edits annotations, fills forms and follows
   /// links. The default tool.
+  ///
+  /// That's what it does with the pointer samples it gets. An `EmbedPDFUI`
+  /// reader sends it taps but not drags, which pan the page: a tap selects
+  /// an annotation, and moving or resizing one by a drag needs another tool,
+  /// such as ``pan``.
   public static let pointer = ToolID("pointer")
-  /// `pan`: a drag scrolls, like a hand tool. It still edits annotations, fills
-  /// forms and follows links, but doesn't select text.
+  /// `pan`: a drag scrolls, like a hand tool. It still edits annotations and
+  /// follows links and form fields still take taps, but a drag doesn't select
+  /// text. In an `EmbedPDFUI` reader, a long press selects text only under
+  /// the default tool.
   public static let pan = ToolID("pan")
-  /// `zoom`: a drag draws a box and zooms to it. On a touch screen one finger
-  /// draws the box.
+  /// `zoom`: for a drag that draws a box and zooms to it. The package has no
+  /// handler for it, so it does nothing until you register one for tools that
+  /// enable `zoom-box`.
   public static let zoom = ToolID("zoom")
   // The render plugin's.
   /// `snapshot`: a box dragged on a page, or a click for the whole page, takes

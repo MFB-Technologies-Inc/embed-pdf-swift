@@ -27,7 +27,9 @@ public typealias AnnotationCreationDraft = EmbedPDFBindings.AnnotationCreationDr
 /// One control in a style panel, for a tool or the selection: the field
 /// `key` it edits, the kind of `control`, its `label` and the `labelKey`
 /// to translate it with. The range or options it offers are in
-/// `propertyJson`.
+/// `propertyJson`: `min`, `max` and `step` for a `number`, `options` for a
+/// `choice`, `allowsNone` for a `color` that can be removed, and `format`
+/// for a `textFormat`. The other controls are `flag`, `text` and `link`.
 public typealias AnnotationProperty = EmbedPDFBindings.AnnotationProperty
 /// Which annotations `AnnotationCapability.list(_:)` returns: those on
 /// `pages`, of `subtype` (the wire string, such as `"ink"`), or both. A
@@ -119,6 +121,10 @@ public typealias AnnotationThreadChange = EmbedPDFBindings.AnnotationThreadChang
 /// values as an engine field bag in `valuesJson`, and the keys whose
 /// values differ across the selection in `mixed`. For a tool, `mixed` is
 /// always empty.
+///
+/// `valuesJson` is an object keyed by each property's `key`. A value that's
+/// none is `null`, and one that isn't set is `{"$undefined":true}`. To read
+/// a tool's values typed, use `AnnotationToolsCapability.defaults(for:as:)`.
 public typealias AnnotationSelectionProps = EmbedPDFBindings.AnnotationSelectionProps
 /// A text style that `AnnotationSelectionCapability.toggle(_:)` turns on
 /// or off: `.bold`, `.italic` or `.underline`.
@@ -151,8 +157,10 @@ public typealias AnnotationPageQuads = EmbedPDFBindings.AnnotationPageQuads
 /// and `modifiedAt` (the engine's ISO 8601 text).
 public typealias AnnotationComment = EmbedPDFBindings.AnnotationComment
 /// A comment thread: its `root`, the `replies`, the latest review
-/// `status` anyone set (`"Accepted"`, `"Rejected"`, ...), and the users
-/// who marked it (`markedBy`).
+/// `status` anyone set (`"Accepted"`, `"Rejected"`, ...), the users who
+/// marked it (`markedBy`), and the comments of the annotations grouped with
+/// one in the thread (`groupedParts`), such as the strikeout of a suggested
+/// replacement. Those aren't replies.
 public typealias AnnotationCommentThread = EmbedPDFBindings.AnnotationCommentThread
 /// What this session may do to a comment: reply, edit its text, delete it,
 /// set the thread's status, and delete the whole thread.
@@ -288,6 +296,10 @@ public struct AnnotationCapability: Sendable {
   /// A self-contained annotation bundle, including resource bytes encoded as `$bytes`.
   /// Omitting both filters selects all. Supplied pages and refs contribute their union;
   /// an empty list contributes no members and does not override the other filter.
+  ///
+  /// - Throws: ``PDFError/Code/permissionDenied`` without
+  ///   `doc.annotate.read` and `doc.download`; ``canRead()`` tells the first
+  ///   beforehand.
   public func export(refs: [AnnotationRef]? = nil, pages: [PageRef]? = nil) async throws(PDFError) -> String {
     try await bridgedCancellable { token in try await handle.export(refs: refs, pages: pages, cancel: token) }
   }
@@ -539,8 +551,9 @@ public struct AnnotationCapability: Sendable {
   }
 
   /// Install the file picker a placing tool (a stamp, an attachment) asks
-  /// for its file. `nil` removes it; without one, such a tool declines the
-  /// click. A file picked after the user switched tools is dropped.
+  /// for its file. `nil` removes it. Without one, such a tool asks the
+  /// ``ViewerFilePicker`` of ``PDFViewer/setPlatform(_:)``, and with neither it
+  /// declines the click. A file picked after the user switched tools is dropped.
   public func setFilePicker(_ picker: (any AnnotationFilePicker)?) async throws(PDFError) {
     try await bridged { try await handle.setFilePicker(picker: picker) }
   }
@@ -659,8 +672,9 @@ public struct AnnotationSelectionCapability: Sendable {
   /// One annotation turns about its own middle; several turn together
   /// about the middle of the box around them. An annotation that can't
   /// turn by that angle is left as it is: a form widget turns only by
-  /// quarter turns, and one that's locked or read-only doesn't turn. What
-  /// turned is then moved the least that keeps it on its page.
+  /// quarter turns, and one that's locked, read-only or not yours to change
+  /// doesn't turn. What turned is then moved the least that keeps it on its
+  /// page.
   ///
   /// - Throws: The engine's refusal of the change, such as
   ///   ``PDFError/Code/permissionDenied``;
@@ -686,8 +700,8 @@ public struct AnnotationSelectionCapability: Sendable {
   /// Other selected kinds are left as they are.
   ///
   /// The style turns on unless every selected annotation already has it.
-  /// While text is being edited it applies to the selected range, or, at a
-  /// bare caret, to what's typed next.
+  /// While text is being edited it applies to the selected range. At a
+  /// bare caret it changes nothing.
   ///
   /// - Throws: The engine's refusal of the change;
   ///   ``PDFError/Code/operationCancelled`` when the task is cancelled; or
@@ -857,8 +871,8 @@ public struct AnnotationToolsCapability: Sendable {
   /// removing them in any order ends with the tool as it was before the first.
   /// Dropping the result keeps the registration.
   ///
-  /// - Throws: ``PDFError/Code/invalidInput`` when `toolJSON` isn't JSON or
-  ///   the engine refuses the entry.
+  /// - Throws: ``PDFError/Code/invalidInput`` when `toolJSON` isn't JSON, or
+  ///   ``PDFError/Code/operationFailed`` when the engine refuses the entry.
   @discardableResult
   public func register(toolJSON: String) async throws(PDFError) -> Registration {
     let handle = handle
@@ -928,17 +942,18 @@ public struct AnnotationDraftsCapability: Sendable {
     try await bridged { try await handle.creationDraft() }
   }
 
-  /// Commit the polygon or polyline being drawn. `nil` when there was
-  /// nothing to finish.
+  /// Commit the polygon or polyline being drawn, and return the new
+  /// annotation's ref. `nil` when it made no shape, as when none is being
+  /// drawn.
   public func finishCreationDraft() async throws(PDFError) -> AnnotationRef? {
     try await bridgedCancellable { token in try await handle.finishCreationDraft(cancel: token) }
   }
 
   /// Makes the ink drawing that waits for its next stroke an annotation
   /// now, instead of after the tool's pause. A stroke still being drawn is
-  /// left alone, and with no drawing waiting this does nothing. Call it
-  /// before ``PDFViewer/save(_:mode:)``: a drawing still waiting isn't in
-  /// the saved bytes.
+  /// left alone, and with no drawing waiting this does nothing.
+  /// ``PDFViewer/save(_:mode:)`` finishes a waiting drawing itself, so you
+  /// don't need this before a save.
   ///
   /// It returns once the annotation is shown, before the engine confirms
   /// it; the confirmed annotation arrives as a `.created` event on
@@ -1119,8 +1134,12 @@ public struct AnnotationDraftsCapability: Sendable {
   }
 
   /// Mark the current text selection (needs `ViewerConfig.selection`) with
-  /// a markup tool, one annotation per page. Empty when nothing is
-  /// selected. `clear` drops the text selection afterwards; leaving it out
+  /// a markup tool, one annotation per page (`.insertText` makes one caret
+  /// after the whole selection). Empty when nothing is
+  /// selected. Pages whose text isn't loaded are skipped without an error, so
+  /// call ``SelectionCapability/ensureLoaded(_:)`` for each page before you
+  /// mark a selection made in code. With dozens of pages the result can leave
+  /// out annotations that were made. `clear` drops the text selection afterwards; leaving it out
   /// is `true`, as in the engine (`AnnotationDraftsHandle::create_from_selection`
   /// in `crates/plugins/annotation/src/ffi/drafts.rs`).
   public func createFromSelection(tool toolID: ToolID, clear: Bool = true)

@@ -3,25 +3,43 @@
 Add the package and show a PDF in a SwiftUI reader, then add a tool picker, an outline and form
 input one step at a time.
 
+The engine runs inside your app: documents open on the device, offline, and nothing is uploaded.
+<doc:Security> lists every address the package can contact.
+
 Here `url` is the file URL of the PDF to open:
 
 @Snippet(path: "EmbedPDF/Snippets/GettingStarted/ShowAReader")
 
+## Choose where to start
+
+| You want | Use | Your part |
+|---|---|---|
+| a reader that works now | `PDFReaderView`, as above | the toolbar and panels around it |
+| your own layout | `StageReaderView` and the other views in `EmbedPDFUI`, or the models in `EmbedPDFModels` with UIKit or AppKit | every view, and running the models |
+| no interface | ``PDFViewer`` from `EmbedPDF` | everything the user sees |
+
+You can start with the first and drop down later, since all three share the same viewer.
+
 ## Add the package
 
 Add `https://github.com/MFB-Technologies-Inc/embed-pdf-swift.git` in Xcode or in
-your `Package.swift`. Choose an exact version from the
-[Swift package tags](https://github.com/MFB-Technologies-Inc/embed-pdf-swift/tags).
+your `Package.swift`. Choose an exact version, such as `0.0.0-swift.22`. The
+[Swift package tags](https://github.com/MFB-Technologies-Inc/embed-pdf-swift/tags) list newer ones.
 
-For a `Package.swift` dependency, replace `<tag>` with your chosen version.
+In a `Package.swift`:
 
 ```swift
 // In the package's dependencies
-.package(url: "https://github.com/MFB-Technologies-Inc/embed-pdf-swift.git", exact: "<tag>")
+.package(url: "https://github.com/MFB-Technologies-Inc/embed-pdf-swift.git", exact: "0.0.0-swift.22")
 // In the target's dependencies
 .product(name: "EmbedPDF", package: "embed-pdf-swift"),
 .product(name: "EmbedPDFUI", package: "embed-pdf-swift"),
 ```
+
+> Important: These are preview versions, numbered `0.0.0-swift.<n>`, and any of them can rename or remove a
+> call. That's why the version is exact. Before you move to a newer one, read `RELEASE_NOTES.md` in the package's
+> repository, at the tag of each version you skip as well: a "Breaking changes" section, when there is one, says what to
+> rewrite, and "Changed" and "Corrected" can matter too. Then build, since most breaks are compiler errors, and try your own documents.
 
 The package runs on iOS 17 and macOS 14 or later, and has three products:
 
@@ -31,15 +49,25 @@ The package runs on iOS 17 and macOS 14 or later, and has three products:
 - `EmbedPDFUI`, the SwiftUI reader and the views it's built from. It re-exports
   `EmbedPDFModels` but not `EmbedPDF`, so a SwiftUI app imports `EmbedPDF` and `EmbedPDFUI`.
 
+> Note: With the upcoming feature `MemberImportVisibility` on
+> (`SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY` in Xcode), also add `import EmbedPDFBindings` to
+> each file that uses a member of a type such as ``DocumentInfo`` or ``Point``. Those types are
+> declared in that module, and without the import the compiler reports "property 'id' is not available
+> due to missing import of defining module 'EmbedPDFBindings'". The snippets in these articles leave
+> it out. There's no product to add: the module comes with `EmbedPDF`.
+
 The engine is a prebuilt binary, `EmbedPDFBindings.xcframework.zip`, which SwiftPM downloads from
 the release the manifest pins and checks against its checksum. Nothing builds Rust on your
 machine.
 
 > Important: The package needs Xcode 27.1 or later.
 
-> Note: The engine archive is about 332 MiB, with four slices: `ios-arm64`, `ios-sim-arm64`,
-> `darwin-static-arm64` and `darwin-static-x64`. There's no x86_64 simulator slice, so an iOS
+> Note: The engine archive is a download of about 124 MiB, with three slices: `ios-arm64`,
+> `ios-arm64-simulator` and `macos-arm64_x86_64`. There's no x86_64 simulator slice, so an iOS
 > simulator on an Intel Mac can't run it.
+
+The engine makes a finished iOS app about 48 MB larger, or about 21 MB in a zip. Turning features or plugins off doesn't change that,
+because the engine is prebuilt. App Store Connect shows the real size for each device after an upload.
 
 ## Let a macOS app read the file
 
@@ -52,8 +80,11 @@ Signing & Capabilities, App Sandbox:
   Folder for a file in `~/Downloads`. User Selected File alone doesn't reach it.
 - Outgoing Connections (Client) to open a remote URL.
 
-Without them the open ends in `.failed`, and the error's `detail` carries the reason the read
-was refused.
+On iOS there's no entitlement to add, but a file the user picks needs security-scoped access around
+the open. <doc:OpeningAndSaving> shows it.
+
+Without the entitlements the open ends in `.failed`, and the error's `detail` carries the reason
+the read was refused.
 
 ## Show a PDF
 
@@ -86,9 +117,21 @@ already has a `ToolModel`, so give it to a `ToolPicker`:
 yourself.
 
 `ToolPicker` shows one button per tool you name, with the label you give it. A tool that isn't
-registered, such as a form tool without `.forms`, shows a disabled button. ``ToolID/builtIn``
+registered, such as a form tool without `.forms`, shows a disabled button. If you make your own
+buttons over the `ToolModel` instead, run its `task()` in a `.task` of the view. Until it has run,
+`isDisabled(_:)` is `true` for every tool. ``ToolID/builtIn``
 lists every tool id the package names, which is more than any one reader registers, so name
 the tools you want to offer.
+
+## Add zoom and share buttons
+
+The session's viewer has the rest. ``PDFViewer/pageZoom(for:)`` gives the zoom steps and the level, and
+``PDFViewer/save(_:mode:)`` the edited PDF as bytes:
+
+@Snippet(path: "EmbedPDF/Snippets/PanelsAndToolbars/ZoomAndShareToolbar")
+
+<doc:PanelsAndToolbars> goes on from here, and <doc:Commands> gives an action of your own a label, a
+state and a shortcut.
 
 ## Add an outline
 
@@ -115,6 +158,22 @@ model; don't run `task()` a second time.
 Attachments follow the same steps: add `attachment()` in `configure:`, then make an
 `AttachmentModel(viewer:attachments:)` for `AttachmentPanel`. <doc:Plugins> has a table of
 every plugin, its model and its view.
+
+## Make it yours
+
+<doc:Plugins> has one configuration that sets the layout, the colors, the features and a button together.
+
+| Change | How |
+|---|---|
+| Your brand color | `AccentColor` in the asset catalog, and `.tint(_:)` for the controls (<doc:Theming>) |
+| Selection, search and field colors | <doc:Theming> |
+| The words in the controls | your app's string catalog (<doc:Translations>) |
+| What the reader can do | `features:` and `configure:` |
+| Something over each page | the reader's page overlay |
+| Buttons, panels and tools | your own, around the reader (<doc:PanelsAndToolbars>) |
+
+The search bar's place and its buttons are fixed. To move them, leave `.search` out and lay out a
+`SearchBar` yourself, as the `EmbedPDFUI` article on building your own reader describes.
 
 ## Take form input
 
@@ -146,6 +205,12 @@ to every call that works on one document, including each plugin's accessor, such
 Call ``PDFViewer/destroy()`` when you're done. It closes every document and finishes every
 stream the viewer handed out. After it, every call throws ``PDFError/Code/instanceClosed``.
 
+You can make the viewer and start it before you have a document, such as at launch, so that the first open has less to wait for.
+
+In a unit test, use the real engine: it runs on the Mac and in a simulator. Make a viewer, `start()` it, open a small PDF from the
+test bundle, and `destroy()` it, once per test. A test of scrolling or zoom also calls ``StageCapability/setViewportSize(_:)``, because
+without a view the stage has no size.
+
 > Note: Every document call is `async` and safe from any task or actor. The engine runs on a
 > thread of its own and starts your calls in the order you make them, but a call that waits on
 > document work, such as an open, a save or a close, can finish after a later call.
@@ -159,9 +224,60 @@ Here `data` holds the bytes of a PDF you've read, from a file or the network:
 
 <doc:Plugins> lists every plugin, what it needs beside it, and what your app provides.
 
+## From a PDF to a saved copy
+
+Here is one document without a view, from opening it to saving a copy. `url` is the PDF and `output` is where
+the copy goes:
+
+@Snippet(path: "EmbedPDF/Snippets/GettingStarted/WalkThroughADocument")
+
+Each step has a guide: <doc:OpeningAndSaving>, <doc:Rendering>, <doc:Text> for reading and searching, and
+<doc:Annotations>.
+
+## When something doesn't show up
+
+| You see | The mistake | The fix |
+|---|---|---|
+| Making the ``PDFViewer`` throws ``PDFError/Code/operationFailed``, with `requires capability "interaction"` | A plugin is missing that another one needs | Add the one it names. <doc:Plugins> has the list. The advice in the message about `interactionPlugin()` is for JavaScript |
+| An accessor throws ``PDFError/Code/unsupported``, with `No capability "search"` | The plugin isn't in the configuration | Add its builder method |
+| A failed tab, or `.failed` in a reader, for a file that's there | On macOS, no sandbox entitlement. On iOS, no security-scoped access | The section on macOS above, or <doc:OpeningAndSaving> |
+| Tool buttons that stay disabled, or a panel that stays empty | Nothing runs the model's `task()` | Run it in a `.task` of your view. The package's own views do it for their model |
+| Nothing at all | A document was opened before ``PDFViewer/start()`` returned | Await `start()` first |
+
+The last one is easy to miss. An open before `start()` isn't refused, and much of the viewer works anyway, but the
+plugins do their setup in it.
+
+## Run the sample app
+
+The project's repository has a small SwiftUI app for iOS around `PDFReaderView`, with a tool picker, notes, undo, an
+outline, attachments and metadata. The Swift package doesn't include it. [Tuist](https://tuist.dev/) 4.218.5 makes its
+Xcode project:
+
+```sh
+git clone --depth 1 https://github.com/MFB-Technologies-Inc/embed-pdf-viewer.git
+cd embed-pdf-viewer/platforms/apple/EmbedPDFDemo
+tuist generate
+```
+
+Run the `EmbedPDFDemo` scheme on an iPhone simulator. The clone takes about 525 MB, and the app builds the package from
+the same checkout, which can be ahead of the latest release. For a device, set your team in `Project.swift`.
+
+## License and help
+
+The package is licensed under the
+[Apache License 2.0](https://github.com/MFB-Technologies-Inc/embed-pdf-swift/blob/main/LICENSE). Its engine contains PDFium,
+which has [its own license](https://github.com/MFB-Technologies-Inc/embed-pdf-runtime/blob/embedpdf/main/LICENSE). That
+notice isn't in the download, so copy it into your app's credits.
+
+Report a bug or ask a question in the
+[project's issues](https://github.com/MFB-Technologies-Inc/embed-pdf-viewer/issues). Name the version you use, and
+attach a small PDF that shows the problem if you may share it, since issues are public. For a security
+problem, <doc:Security> says what to do instead.
+
 ## Next steps
 
 - <doc:OpeningAndSaving>: URLs, passwords, save modes and your own fetcher.
 - <doc:Concepts>: coordinates, identity, permissions, events, errors and cancelling.
+- <doc:LinksAndActions>: what a document's links, buttons and scripts may do.
 - <doc:Text>, <doc:Annotations>, <doc:FormsAndSignatures> and <doc:DocumentStructure> for each
   plugin family.

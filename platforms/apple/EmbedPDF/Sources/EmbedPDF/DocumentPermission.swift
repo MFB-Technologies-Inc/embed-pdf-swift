@@ -48,6 +48,10 @@ public struct DocumentPermission: RawRepresentable, Hashable, Sendable, Codable,
   /// file through `save(_:mode:)`. The copy draws in annotations only where
   /// the scope also grants ``annotateRead``, and form fields only with
   /// ``formsRead``.
+  ///
+  /// The package has no call that makes a flattened copy:
+  /// ``PageEditCapability/extract(_:)`` doesn't flatten, and printing isn't
+  /// implemented.
   public static let downloadFlattened = DocumentPermission("doc.download.flattened")
   /// `doc.print`: print pictures of the pages at 150 DPI.
   public static let print = DocumentPermission("doc.print")
@@ -58,7 +62,7 @@ public struct DocumentPermission: RawRepresentable, Hashable, Sendable, Codable,
   /// `doc.pages.modify`: change page content, such as flattening, and
   /// redacting with ``redact``.
   public static let pagesModify = DocumentPermission("doc.pages.modify")
-  /// `doc.pages.assemble`: rotate, move, delete, insert and name pages.
+  /// `doc.pages.assemble`: rotate, move, delete and insert pages.
   public static let pagesAssemble = DocumentPermission("doc.pages.assemble")
   /// `doc.forms.read`: see form fields and their values.
   public static let formsRead = DocumentPermission("doc.forms.read")

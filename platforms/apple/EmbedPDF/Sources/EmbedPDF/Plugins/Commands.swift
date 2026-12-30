@@ -42,12 +42,11 @@ public typealias CommandContext = EmbedPDFBindings.CommandContext
 /// closures.
 ///
 /// Every method is called on the viewer's kernel thread. `derive`,
-/// `iconAccent` and `locked` run when a command is resolved after a store
-/// change, at most once per change, so answer them from state you already
-/// have. A `derive` that throws answers `false`, an
-/// `iconAccent` that throws answers no accent, and a `locked` that throws
-/// counts as unlocked. `run` returns at once and answers through its
-/// ``CommandCompletion``, from any thread.
+/// `iconAccent` and `locked` run often, such as when a command is resolved
+/// after a store change, so answer them from state you already have. A
+/// `derive` that throws answers `false`, an `iconAccent` that throws answers
+/// no accent, and a `locked` that throws counts as unlocked. `run` returns at
+/// once and answers through its ``CommandCompletion``, from any thread.
 public typealias CommandRunner = EmbedPDFBindings.CommandRunner
 /// The answer to one `run`: call `finish()`, or `fail(_:)` with the error.
 ///
@@ -100,10 +99,21 @@ public typealias CommandExecuted = EmbedPDFBindings.CommandExecuted
 public typealias CommandExecutionFailure = EmbedPDFBindings.CommandExecutionFailure
 /// One owner's standard command list, for `ViewerConfig.standardCommands`.
 /// The commands plugin joins the named lists in upstream's order: stage,
-/// interaction, selection, annotation, history, render, document.
+/// interaction, selection, annotation, history, render, document. The
+/// <doc:Commands> article lists each one's command ids.
 public typealias StandardCommandList = EmbedPDFBindings.StandardCommandList
 /// The clipboard and a file for the user: what the standard commands need
-/// from the app. Called on the viewer's kernel thread.
+/// from the app.
+///
+/// Every member is called on the viewer's kernel thread. Return at once, and
+/// never wait there for a call to the viewer, which would never end. Throw
+/// `HostError.Failed(detail:)` to fail the command with that text.
+///
+/// Returning from `saveFile(bytes:fileName:contentType:)` counts as saved. When
+/// it throws, the command fails and the document keeps its unsaved changes. For
+/// a save that takes long, or that the user may cancel, use a
+/// ``ViewerFileSaver``, and set this platform with
+/// `setCommandsPlatform(_:savesFiles:)` and `savesFiles: false`.
 public typealias StandardCommandsPlatform = EmbedPDFBindings.StandardCommandsPlatform
 /// The answer to one copy from a ``StandardCommandsPlatform``: call
 /// `finish()`, or `fail(_:)` with the error.
@@ -113,9 +123,8 @@ public typealias StandardCommandsPlatform = EmbedPDFBindings.StandardCommandsPla
 public typealias StandardCommandCompletion = EmbedPDFBindings.StandardCommandCompletion
 
 /// A `CommandRunner` from closures. `enabled`, `active`, `visible` and
-/// `iconAccent` run on the viewer's kernel thread, at most once per store
-/// change however often the command is resolved: answer from state you
-/// already have, and never wait on the main actor there.
+/// `iconAccent` run on the viewer's kernel thread, and often: answer from
+/// state you already have, and never wait on the main actor there.
 ///
 /// The viewer keeps a registered handler until you call `unregister()` or
 /// destroy the viewer; closing a document doesn't release it. A handler
@@ -325,7 +334,7 @@ public struct CommandsCapability: Sendable {
   }
 
   /// The command as a button shows it now, or `nil` for an unknown id.
-  /// Its hooks are asked at most once per store change; a call with nothing
+  /// Its hooks are asked at most once per store change by this call; a call with nothing
   /// changed returns what they last answered.
   ///
   /// - Parameters:
@@ -526,8 +535,28 @@ extension PDFViewer {
 
   /// The clipboard and file parts of the standard commands
   /// (`ViewerConfig.standardCommands`). Read when a command runs; with
-  /// `nil`, a copy fails with `invalid-input` and a save saves nothing.
+  /// `nil`, a copy fails with `invalid-input`. `document:download` and
+  /// `snapshot:save` then go to the ``ViewerFileSaver`` set with
+  /// ``setPlatform(_:)``, and fail with `unsupported` when there's none either.
+  ///
+  /// With both set, those two commands save through this one, and
+  /// ``saveDocument(_:mode:)`` through the ``ViewerFileSaver``. To send them all
+  /// there, use ``setCommandsPlatform(_:savesFiles:)`` with `savesFiles: false`.
   public func setCommandsPlatform(_ platform: (any StandardCommandsPlatform)?) {
-    host.setCommandsPlatform(platform: platform)
+    setCommandsPlatform(platform, savesFiles: true)
+  }
+
+  /// ``setCommandsPlatform(_:)`` for a platform that may be there for the
+  /// clipboard alone.
+  ///
+  /// - Parameters:
+  ///   - platform: The commands platform, or `nil` to take it away.
+  ///   - savesFiles: Whether its `saveFile(bytes:fileName:contentType:)` gets
+  ///     the files of `document:download` and `snapshot:save`, ahead of a
+  ///     ``ViewerFileSaver``. With `false` it's never called, and the
+  ///     ``ViewerFileSaver`` set with ``setPlatform(_:)`` gets them.
+  @_disfavoredOverload  // `viewer.setCommandsPlatform` without labels stays the method above.
+  public func setCommandsPlatform(_ platform: (any StandardCommandsPlatform)?, savesFiles: Bool) {
+    host.setCommandsPlatform(platform: platform, savesFiles: savesFiles)
   }
 }

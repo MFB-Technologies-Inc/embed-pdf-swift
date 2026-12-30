@@ -8,8 +8,9 @@ import Observation
 /// ``items(on:)`` holds the widgets of each page ``load(_:)`` read, until
 /// ``unload(_:)``. A write reads every loaded page again once it lands, so a
 /// control that reads its item right after shows the new value. While
-/// ``start()`` runs, a confirmed change made elsewhere reads them again too,
-/// and ``mode``, ``settings`` and ``focusedWidget`` follow the form.
+/// ``start()`` runs, a confirmed change made elsewhere and a change of the
+/// form's settings read them again too, and ``mode``, ``settings`` and
+/// ``focusedWidget`` follow the form.
 ///
 /// While ``mode`` is `.show` or `.design`, ``press(_:)``, ``commitText(_:for:)``,
 /// ``select(_:for:)``, ``focus(_:)`` and ``focusNext(backward:)`` do nothing:
@@ -130,6 +131,10 @@ public final class FormLayerModel {
   package var draftWrite: (@MainActor () async -> Void)?
   @ObservationIgnored
   private var observation: UInt64 = 0
+  /// The form's settings the loaded items were last read under; `nil` before
+  /// the first read of them, and after one that was cancelled.
+  @ObservationIgnored
+  private var itemSettings: FormSettings?
   /// The cursor target lent for each loaded widget that isn't disabled.
   @ObservationIgnored
   private var targets: [AnnotationRef: Registration] = [:]
@@ -488,6 +493,17 @@ public final class FormLayerModel {
     return try await signature.sign(input, with: signer)
   }
 
+  /// ``sign(_:with:)``, with facts the key's holder states in the signature:
+  /// see `SignatureCapability.sign(_:with:claims:)`. Nobody verifies them.
+  @_disfavoredOverload  // `form.sign` without labels stays the method above.
+  public func sign(
+    _ input: SignatureSignInput, with signer: any SignatureSigner, claims: any SignatureClaimsProvider
+  ) async throws(PDFError) -> SignatureCompletion {
+    let signature = try signaturePlugin()
+    try await commitBeforeSigning()
+    return try await signature.sign(input, with: signer, claims: claims)
+  }
+
   /// ``commitDrafts()``, then `SignatureCapability.finish(_:with:)`, so
   /// what is sealed is the text on screen. Nothing is signed when a draft
   /// does not land, and its text comes back, unless its page unloaded or the
@@ -502,6 +518,18 @@ public final class FormLayerModel {
     let signature = try signaturePlugin()
     try await commitBeforeSigning()
     return try await signature.finish(options ?? SignatureFinishOptions(), with: signer)
+  }
+
+  /// ``finish(_:with:)``, with facts the key's holder states in the signature:
+  /// see `SignatureCapability.sign(_:with:claims:)`. Nobody verifies them.
+  @_disfavoredOverload  // `form.finish` without labels stays the method above.
+  public func finish(
+    _ options: SignatureFinishOptions? = nil, with signer: any SignatureSigner,
+    claims: any SignatureClaimsProvider
+  ) async throws(PDFError) -> SignatureFinishResult {
+    let signature = try signaturePlugin()
+    try await commitBeforeSigning()
+    return try await signature.finish(options ?? SignatureFinishOptions(), with: signer, claims: claims)
   }
 
   private func signaturePlugin() throws(PDFError) -> SignatureCapability {
@@ -851,7 +879,8 @@ public final class FormLayerModel {
   private func refreshLayer() async {
     do {
       let mode = try await form.layerMode()
-      let settings = try await form.settings().fields
+      let formSettings = try await form.settings()
+      let settings = formSettings.fields
       guard !Task.isCancelled else { return }
       if self.mode != mode {
         self.mode = mode
@@ -860,6 +889,13 @@ public final class FormLayerModel {
         if mode != .fill { releaseAwaitedCursor() }
       }
       if self.settings != settings { self.settings = settings }
+      // Which boxes are disabled and their tints follow the settings, and a
+      // settings change sends a state revision but no form event.
+      if itemSettings != formSettings {
+        itemSettings = formSettings
+        await reloadLoadedPages()
+        if Task.isCancelled { itemSettings = nil }
+      }
     } catch {}
   }
 
